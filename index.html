@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lanternwing</title>
+<style>
+html,body{margin:0;height:100vh;overflow:hidden;background:#2b2450;color:#fff4df;font:16px "Avenir Next",system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+canvas{position:fixed;inset:0}
+#hud{position:fixed;left:max(16px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top))}
+#bar{width:140px;height:8px;border-radius:4px;background:#0005;margin-top:6px}#fill{height:100%;border-radius:4px;background:#ffd27a}
+#glide{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:96px;height:96px;border-radius:50%;border:2px solid #fff4df;background:#2b245088;color:inherit;font:600 17px inherit}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px;background:#2b2450dd;z-index:2}
+h1{font:600 44px Georgia,serif;margin:0}
+</style></head><body>
+<div id="hud"><div id="txt"></div><div id="bar"><div id="fill"></div></div></div>
+<button id="glide">Glide</button>
+<div id="start"><h1>Lanternwing</h1><p>Hold the screen to dive down hills.<br>Let go at the crest to fly.<br>Drag sideways to steer.<br>Glide button: jump, then hold to glide.</p><p><b>Tap to start</b></p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(R.domElement);
+const scene=new T.Scene(),sky=0xe9967a;scene.background=new T.Color(sky);scene.fog=new T.Fog(sky,120,340);
+const cam=new T.PerspectiveCamera(70,1,.1,900);
+function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
+scene.add(new T.HemisphereLight(0xffe3c0,0x3a2f6b,.85));const sun=new T.DirectionalLight(0xffc48a,.7);sun.position.set(-1,.6,-1);scene.add(sun);
+const H=(x,z)=>Math.sin(x*.021)*Math.cos(z*.017)*16+Math.sin((x+z)*.043)*5+Math.sin(z*.0071-x*.0053)*22;
+const N=100,S=700,C=S/N,geo=new T.PlaneGeometry(S,S,N,N);geo.rotateX(-Math.PI/2);
+const land=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,flatShading:true}));land.frustumCulled=false;scene.add(land);
+const P=geo.attributes.position,base=P.array.slice(),col=new T.BufferAttribute(new Float32Array(P.count*3),3);geo.setAttribute('color',col);
+const low=new T.Color(0x3d5a80),high=new T.Color(0x8fbf8a),tmp=new T.Color();let gx,gz;
+function ground(x,z){const a=Math.round(x/C)*C,b=Math.round(z/C)*C;if(a===gx&&b===gz)return;gx=a;gz=b;land.position.set(a,0,b);
+ for(let i=0;i<P.count;i++){const y=H(base[i*3]+a,base[i*3+2]+b);P.array[i*3+1]=y;tmp.copy(low).lerp(high,Math.min(1,Math.max(0,(y+30)/60)));col.setXYZ(i,tmp.r,tmp.g,tmp.b)}P.needsUpdate=col.needsUpdate=true}
+const pip=new T.Group(),body=new T.Mesh(new T.IcosahedronGeometry(1.3,0),new T.MeshLambertMaterial({color:0xffc857,emissive:0xaa5a10,flatShading:true}));pip.add(body);
+const wm=new T.MeshBasicMaterial({color:0xfff4df,transparent:true,opacity:.85,side:T.DoubleSide});
+const wings=[-1,1].map(s=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute([0,0,-.5,s*4.5,.6,1,0,0,1.4],3));const w=new T.Mesh(g,wm);pip.add(w);return w});scene.add(pip);
+const rg=new T.TorusGeometry(5,.4,8,24),rm=new T.MeshBasicMaterial({color:0xfff1a8});
+const rings=[...Array(8)].map((_,i)=>{const m=new T.Mesh(rg,rm);scene.add(m);place(m,0,-80-i*70,0);return m});
+function place(m,x,z,h){const d=Math.random()*80-40,px=x+Math.sin(h)*0+d;m.position.set(px,H(px,z)+8+Math.random()*16,z);m.rotation.y=h}
+const p=new T.Vector3(0,H(0,0)+2,0),v=new T.Vector3(0,0,-20),n=new T.Vector3();
+let head=0,energy=1,dive=new Set,glide=false,drag={},grounded=true,score=0,dist=0,on=false,last;
+const st=document.getElementById('start'),btn=document.getElementById('glide');
+st.onpointerdown=e=>{e.stopPropagation();st.remove();on=true};
+btn.onpointerdown=e=>{e.stopPropagation();btn.setPointerCapture(e.pointerId);glide=true;if(grounded){v.y+=18;grounded=false;p.y+=.5}};
+btn.onpointerup=btn.onpointercancel=()=>glide=false;
+addEventListener('pointerdown',e=>{dive.add(e.pointerId);drag[e.pointerId]=e.clientX});
+addEventListener('pointermove',e=>{if(e.pointerId in drag){head-=(e.clientX-drag[e.pointerId])*.006;drag[e.pointerId]=e.clientX}});
+const up=e=>{dive.delete(e.pointerId);delete drag[e.pointerId]};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+function step(dt){const d=dive.size>0,g=d?75:22,fly=glide&&!grounded&&energy>0;
+ let s=Math.hypot(v.x,v.z);const k=Math.min(1,dt*4);v.x+=(-Math.sin(head)*s-v.x)*k;v.z+=(-Math.cos(head)*s-v.z)*k;
+ v.y-=g*dt;
+ if(fly){energy-=dt*.22;if(v.y<-4){const lift=(-4-v.y)*Math.min(1,dt*3);v.y+=lift;const f=1+lift*.4/Math.max(s,15);v.x*=f;v.z*=f}}
+ p.addScaledVector(v,dt);const h=H(p.x,p.z)+1.3;grounded=p.y<=h+.05;
+ if(p.y<h){p.y=h;n.set(H(p.x-1,p.z)-H(p.x+1,p.z),2,H(p.x,p.z-1)-H(p.x,p.z+1)).normalize();const into=v.dot(n);if(into<0)v.addScaledVector(n,-into)}
+ if(grounded)energy+=dt*.12;
+ s=Math.hypot(v.x,v.z);const want=Math.max(18,Math.min(110,s))/(s||1);v.x*=want;v.z*=want;energy=Math.max(0,Math.min(1,energy));dist+=s*dt}
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.033,(t-last)/1000||0);last=t;if(on){step(dt/2);step(dt/2)}
+ ground(p.x,p.z);pip.position.copy(p);pip.rotation.y=head;body.rotation.x-=Math.hypot(v.x,v.z)*dt*.5;
+ const open=glide&&!grounded&&energy>0?1:.25;wings.forEach(w=>w.scale.x+=(open-w.scale.x)*.2);
+ const fx=-Math.sin(head),fz=-Math.cos(head),want=new T.Vector3(p.x-fx*16,p.y+7,p.z-fz*16);want.y=Math.max(want.y,H(want.x,want.z)+3);
+ if(!on)cam.position.copy(want);else cam.position.lerp(want,1-Math.exp(-8*dt));cam.lookAt(p.x+fx*8,p.y+1,p.z+fz*8);
+ rings.forEach(m=>{const dx=m.position.x-p.x,dz=m.position.z-p.z;if(m.position.distanceTo(p)<6.5){score++;energy=1;v.multiplyScalar(1.12);next(m)}else if(dx*fx+dz*fz<-30||Math.hypot(dx,dz)>650)next(m)});
+ txt.textContent=`${Math.round(dist)} m, ${score} rings`;fill.style.width=energy*100+'%';R.render(scene,cam)}
+function next(m){const fx=-Math.sin(head),fz=-Math.cos(head),r=250+Math.random()*250,o=Math.random()*120-60,x=p.x+fx*r-fz*o,z=p.z+fz*r+fx*o;m.position.set(x,H(x,z)+8+Math.random()*18,z);m.rotation.y=head}
+requestAnimationFrame(frame);
+</script></body></html>
